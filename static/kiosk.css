@@ -1,0 +1,187 @@
+/*
+  kiosk.css — shared styles for mode_idea / mode_question / mode_answer
+  Each template sets its own CSS custom properties, then includes this file.
+*/
+
+/* ── Reset ─────────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+/* ── Base ──────────────────────────────────────────────────────────────────── */
+html {
+  height: 100%;
+  background: linear-gradient(135deg, var(--bg1), var(--bg2));
+  background-attachment: fixed;
+}
+body {
+  min-height: 100vh; margin: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  display: flex; justify-content: center; align-items: center;
+  overflow: hidden;
+}
+
+/* ── Frame ─────────────────────────────────────────────────────────────────── */
+.frame {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  width: min(100%, 1400px);
+  height: 100vh;
+  padding: 4vh 5vw;
+  gap: 0;
+  animation: fade-in .3s ease-out;
+}
+
+/* ── Header ────────────────────────────────────────────────────────────────── */
+.header {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 1rem; padding-bottom: 2vh;
+}
+.title {
+  display: flex; align-items: center; gap: .4em;
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  font-weight: 900; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--highlight); text-shadow: 0 0 24px rgba(255, 203, 0, .5);
+}
+.title svg {
+  width: .85em; height: .85em; flex-shrink: 0;
+  filter: drop-shadow(0 0 6px rgba(255, 203, 0, .45));
+}
+
+/* Mode-position dots (replaces old .badge) */
+.mode-dots {
+  display: flex; flex-direction: column; gap: .55rem; align-items: center;
+  padding: .8rem .45rem;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 999px;
+}
+.mode-dots .dot {
+  width: .5rem; height: .5rem;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: .35;
+  transition: opacity .2s, transform .25s, background .2s;
+}
+.mode-dots .dot.active {
+  background: var(--highlight);
+  opacity: 1;
+  transform: scale(1.45);
+}
+
+/* ── Main content area ─────────────────────────────────────────────────────── */
+main {
+  display: flex; flex-direction: column;
+  justify-content: center; align-items: center;
+  width: 100%; min-height: 0; gap: clamp(.6rem, 1.5vh, 1.4rem);
+}
+
+/* ── Prompt text ───────────────────────────────────────────────────────────── */
+.prompt {
+  text-align: center;
+  font-size: clamp(.9rem, 1.5vw, 1.15rem);
+  color: var(--muted);
+  margin: 0; line-height: 1.65;
+  font-weight: 400;
+}
+
+/* ── Input editor ──────────────────────────────────────────────────────────── */
+.editor {
+  width: min(100%, 900px);
+  background: rgba(0, 0, 0, .5);
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 12px;
+  box-shadow: 0 0 20px rgba(0, 0, 0, .5);
+  padding: clamp(.8rem, 1.5vh, 1.2rem) clamp(.9rem, 2vw, 1.4rem);
+  transition: border-color .2s, box-shadow .2s;
+}
+.editor.submitted {
+  animation: submit-flash .55s ease-out;
+}
+.editor .label {
+  font-size: clamp(.7rem, 1vw, .85rem);
+  color: var(--accent); letter-spacing: .1em;
+  text-transform: uppercase; margin-bottom: .5rem;
+  font-weight: 600;
+}
+textarea {
+  width: 100%;
+  height: clamp(120px, 22vh, 300px);
+  background: transparent; border: none;
+  color: var(--text);
+  font-size: clamp(.95rem, 1.5vw, 1.15rem);
+  font-family: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
+  padding: .5rem;
+  resize: none; outline: none;
+  line-height: 1.6;
+}
+textarea:disabled { opacity: .5; }
+textarea::placeholder { color: var(--muted); opacity: .55; }
+
+/* ── Status bar ────────────────────────────────────────────────────────────── */
+.status {
+  min-height: 1.3rem;
+  font-size: clamp(.8rem, 1.2vw, .95rem);
+  color: var(--muted); text-align: center;
+  font-weight: 500;
+}
+.status.ok  { color: #8ef5c6; }
+.status.err { color: var(--danger); }
+
+/* ── Footer ────────────────────────────────────────────────────────────────── */
+.footer {
+  display: flex; justify-content: center; flex-wrap: wrap;
+  gap: clamp(.5rem, 1.5vw, 1rem);
+  font-size: clamp(.7rem, 1.1vw, .9rem);
+  color: var(--muted);
+  border-top: 1px solid rgba(255, 255, 255, .1);
+  padding-top: 1.5vh;
+}
+kbd {
+  background: var(--accent2); padding: .25rem .55rem;
+  border-radius: 8px; color: var(--highlight);
+  font-size: .9em; font-family: inherit;
+  text-transform: uppercase; letter-spacing: .03em;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .6);
+  font-weight: 600;
+}
+
+/* ── Utility ───────────────────────────────────────────────────────────────── */
+.blink { animation: blink-pulse 1.4s infinite ease-in-out; color: var(--highlight); }
+.spinner {
+  display: inline-block; width: 1em; height: 1em;
+  border: .13em solid rgba(255, 255, 255, .2);
+  border-top-color: var(--highlight);
+  border-radius: 50%; animation: spin .85s linear infinite;
+  vertical-align: -.15em; margin-right: .35rem;
+}
+
+/* ── Animations ────────────────────────────────────────────────────────────── */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes blink-pulse {
+  0%, 100% { opacity: .45; }
+  50%       { opacity: 1; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes submit-flash {
+  0%   { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 20px rgba(0,0,0,.5); }
+  100% { border-color: rgba(255,255,255,.2); box-shadow: 0 0 20px rgba(0,0,0,.5); }
+}
+
+/* ── Cross-document View Transitions (Chrome 126+) ─────────────────────────
+   Automatically cross-fades between /mode/idea, /mode/question, /mode/answer.
+   No JS needed; older browsers simply do a normal navigation. */
+@view-transition { navigation: auto; }
+
+::view-transition-old(root) { animation-duration: .25s; animation-timing-function: ease-out; }
+::view-transition-new(root) { animation-duration: .25s; animation-timing-function: ease-in; }
+
+@media (prefers-reduced-motion: reduce) {
+  .frame { animation: none; }
+  .editor.submitted { animation: none; }
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+}

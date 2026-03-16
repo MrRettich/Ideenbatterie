@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# DB backups (timestamped copies created by /api/backup)
+sql/db/ideenbatterie_backup_*.db
+sql/db/db_error/
+
+# HNSW index (rebuilt automatically on first submission)
+sql/hnsw/hnsw_index.bin
+sql/hnsw/hnsw_index.sig
+
+# Flask log (Windows only)
+flask.log
+
+# macOS
+.DS_Store
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# HuggingFace cache inside model folder
+models/**/.cache/
+
+# ML model weights — 1.2 GB, downloaded automatically on first run
+models/**/*.safetensors
+models/**/*.bin
+
+# pytest cache
+.pytest_cache/

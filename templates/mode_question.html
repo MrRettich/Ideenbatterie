@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Eingabestation – Frage</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg1: #061a3a; --bg2: #123c70;
+      --accent: #7ecbff; --accent2: #214470;
+      --text: #dbefff; --muted: #92b9dd;
+      --highlight: #ffcb00; --danger: #ff6b6b;
+    }
+    /* ── Question-specific: larger textarea for open-ended thinking ── */
+    textarea { height: clamp(140px, 28vh, 360px) !important; }
+
+    /* ── Admin overlay ── */
+    #admin-overlay {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: rgba(0, 0, 0, .88);
+      backdrop-filter: blur(10px);
+      flex-direction: column;
+      padding: 4vh 5vw; gap: 1rem; overflow-y: auto;
+    }
+    #admin-overlay.open { display: flex; }
+    .admin-title {
+      font-size: clamp(1.2rem, 2.5vw, 1.8rem);
+      font-weight: 800; color: var(--highlight);
+      text-transform: uppercase; letter-spacing: 1px; margin: 0;
+    }
+    .admin-hint { font-size: clamp(.75rem, 1.2vw, .9rem); color: var(--muted); }
+    .admin-list { display: flex; flex-direction: column; gap: .75rem; overflow-y: auto; flex: 1; }
+    .admin-card {
+      background: rgba(255, 255, 255, .07);
+      border: 1px solid rgba(255, 255, 255, .15);
+      border-radius: 10px; padding: .9rem 1.1rem;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;
+    }
+    .admin-card-body { flex: 1; min-width: 0; }
+    .admin-card-title { font-size: clamp(.8rem, 1.2vw, .95rem); color: var(--muted); margin-bottom: .25rem; font-weight: 600; }
+    .admin-card-text { font-size: clamp(.9rem, 1.4vw, 1.05rem); color: var(--text); word-break: break-word; }
+    .btn-approve {
+      flex-shrink: 0; background: #1a5c2a; color: #9bf8b7;
+      border: 1px solid #2e8c45; border-radius: 8px;
+      padding: .45rem .9rem; font-family: inherit;
+      font-size: clamp(.8rem, 1.2vw, .9rem); font-weight: 600;
+      cursor: pointer; text-transform: uppercase; letter-spacing: .05em;
+      transition: background .15s;
+    }
+    .btn-approve:hover { background: #226e34; }
+    .btn-disapprove {
+      flex-shrink: 0; background: #5c1a1a; color: #ffb3b3;
+      border: 1px solid #8c2e2e; border-radius: 8px;
+      padding: .45rem .9rem; font-family: inherit;
+      font-size: clamp(.8rem, 1.2vw, .9rem); font-weight: 600;
+      cursor: pointer; text-transform: uppercase; letter-spacing: .05em;
+      transition: background .15s;
+    }
+    .btn-disapprove:hover { background: #6e2222; }
+    .admin-card.focused {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(126,203,255,.35);
+    }
+    .admin-actions { display: flex; gap: .5rem; flex-shrink: 0; }
+    .admin-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    .admin-stats { font-size: clamp(.75rem, 1.2vw, .88rem); color: var(--muted); }
+    .btn-db-export {
+      background: #1a2c5c; color: #9bbfff;
+      border: 1px solid #2e458c; border-radius: 8px;
+      padding: .35rem .75rem; font-family: inherit;
+      font-size: clamp(.7rem, 1.1vw, .82rem); font-weight: 600;
+      cursor: pointer; text-transform: uppercase; letter-spacing: .05em;
+      transition: background .15s;
+    }
+    .btn-db-export:hover { background: #22387a; }
+    .admin-empty { color: var(--muted); font-size: 1rem; text-align: center; padding: 2rem 0; }
+  </style>
+  <link rel="stylesheet" href="/static/kiosk.css" />
+</head>
+<body>
+  <div class="frame" role="application" aria-label="Eingabestation – Modus Frage">
+    <header class="header">
+      <div class="title">
+        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+          <path d="M12 17h.01"/>
+        </svg>
+        Frage
+      </div>
+      <div class="mode-dots" aria-label="Modus 2 von 3" title="Idee · Frage · Antwort">
+        <span class="dot"></span>
+        <span class="dot active"></span>
+        <span class="dot"></span>
+      </div>
+    </header>
+
+    <main>
+      <p class="prompt">
+        Formuliere eine <span class="blink">Frage</span> über Energie, Zukunft oder Technik, die dich beschäftigt.<br/>
+        Nutze die Tastatur – keine Maus.
+      </p>
+      <div class="editor" id="editor">
+        <div class="label">Deine Frage (Tippe einfach los)</div>
+        <textarea id="question" spellcheck="false"
+          placeholder="Beispiel: Wie funktioniert ein Windrad?"></textarea>
+      </div>
+      <div class="status" id="status" aria-live="polite" aria-atomic="true"></div>
+    </main>
+
+    <footer class="footer">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Modus wechseln</span>
+      <span>•</span>
+      <span><kbd>Enter</kbd> Frage hinzufügen &nbsp;•&nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> Zeilenumbruch</span>
+    </footer>
+  </div>
+
+  <!-- Admin overlay (Ctrl+Shift+A) -->
+  <div id="admin-overlay" role="dialog" aria-modal="true" aria-label="Fragen freigeben">
+    <div class="admin-title">Fragen freigeben</div>
+    <div class="admin-hint"><kbd>↑</kbd><kbd>↓</kbd> navigieren &nbsp;•&nbsp; <kbd>A</kbd> Freigeben &nbsp;•&nbsp; <kbd>D</kbd> Ablehnen &nbsp;•&nbsp; <kbd>Escape</kbd> Schließen</div>
+    <div class="admin-toolbar">
+      <div class="admin-stats" id="admin-stats"></div>
+      <button class="btn-db-export" id="btn-db-export">DB exportieren</button>
+    </div>
+    <div class="admin-list" id="admin-list"></div>
+  </div>
+
+  <script src="/static/kiosk.js"></script>
+  <script>
+  const textarea    = document.getElementById('question');
+  const adminOverlay = document.getElementById('admin-overlay');
+  const adminList   = document.getElementById('admin-list');
+  const adminStats  = document.getElementById('admin-stats');
+  let submitting = false;
+
+  const resetIdleTimer = makeIdleTimer(() => {
+    textarea.value = '';
+    flash('Session zurückgesetzt', 'info', 1600);
+  });
+
+  async function submitQuestion() {
+    if (submitting) return;
+    const text = (textarea.value || '').trim();
+    if (!text) { flash('Bitte eine Frage eingeben.'); return; }
+
+    const payload = { title: mkTitle('Frage'), content: text, origin: 'kiosk', type: 'question', status: 'pending' };
+    submitting = true; textarea.disabled = true;
+    flash('<span class="spinner" aria-hidden="true"></span> wird gespeichert …', 'info', 0);
+
+    try {
+      const r = await fetch('/api/add', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+
+      textarea.value = '';
+      flashEditor();
+      flash('✓ Frage gespeichert', 'ok', 1400);
+      resetIdleTimer();
+    } catch (e) {
+      console.error(e);
+      flash('⚠️ Konnte Frage nicht speichern', 'err', 2000);
+    } finally {
+      submitting = false; textarea.disabled = false; textarea.focus();
+    }
+  }
+
+  // ── Admin overlay ────────────────────────────────────────────────────────
+  let adminOpen = false;
+  let focusedCardIdx = 0;
+
+  function getFocusedCard() {
+    return adminList.querySelectorAll('.admin-card')[focusedCardIdx] || null;
+  }
+
+  function setFocusedCard(idx) {
+    const cards = [...adminList.querySelectorAll('.admin-card')];
+    if (!cards.length) return;
+    focusedCardIdx = Math.max(0, Math.min(idx, cards.length - 1));
+    cards.forEach((c, i) => c.classList.toggle('focused', i === focusedCardIdx));
+    cards[focusedCardIdx].scrollIntoView({ block: 'nearest' });
+  }
+
+  function checkEmpty() {
+    if (!adminList.querySelector('.admin-card'))
+      adminList.innerHTML = '<div class="admin-empty">Alle Fragen bearbeitet.</div>';
+  }
+
+  async function doApprove(card) {
+    if (!card) return;
+    const id = card.dataset.id;
+    const btn = card.querySelector('.btn-approve');
+    btn.textContent = '…'; btn.disabled = true;
+    try {
+      const r = await fetch(`/api/questions/${id}/approve`, { method: 'POST' });
+      if ((await r.json()).ok) {
+        card.remove(); checkEmpty(); setFocusedCard(focusedCardIdx);
+      }
+    } catch { btn.textContent = '⚠️'; btn.disabled = false; }
+  }
+
+  async function doDisapprove(card) {
+    if (!card) return;
+    const id = card.dataset.id;
+    const btn = card.querySelector('.btn-disapprove');
+    btn.textContent = '…'; btn.disabled = true;
+    try {
+      const r = await fetch(`/api/questions/${id}/disapprove`, { method: 'POST' });
+      if ((await r.json()).ok) {
+        card.remove(); checkEmpty(); setFocusedCard(focusedCardIdx);
+      }
+    } catch { btn.textContent = '⚠️'; btn.disabled = false; }
+  }
+
+  async function openAdmin() {
+    adminOverlay.classList.add('open');
+    adminOpen = true;
+    focusedCardIdx = 0;
+    adminList.innerHTML = '<div class="admin-empty">Lade …</div>';
+    adminStats.textContent = '';
+
+    // Statistik laden
+    fetch('/api/stats').then(r => r.json()).then(s => {
+      adminStats.textContent =
+        `${s.ideas} Ideen  ·  ${s.questions} Fragen (${s.questions_pending} offen)  ·  ${s.answers} Antworten`;
+    }).catch(() => {});
+
+    try {
+      const r = await fetch('/api/questions/pending');
+      const questions = await r.json();
+      if (!questions.length) {
+        adminList.innerHTML = '<div class="admin-empty">Keine ausstehenden Fragen.</div>';
+        return;
+      }
+      adminList.innerHTML = '';
+      for (const q of questions) {
+        const card = document.createElement('div');
+        card.className = 'admin-card';
+        card.dataset.id = q.id;
+        card.innerHTML = `
+          <div class="admin-card-body">
+            <div class="admin-card-title">${q.title || 'Frage #' + q.id}</div>
+            <div class="admin-card-text">${q.content || ''}</div>
+          </div>
+          <div class="admin-actions">
+            <button class="btn-approve"    data-id="${q.id}">Freigeben</button>
+            <button class="btn-disapprove" data-id="${q.id}">Ablehnen</button>
+          </div>`;
+        adminList.appendChild(card);
+      }
+      adminList.querySelectorAll('.btn-approve').forEach(btn =>
+        btn.addEventListener('click', () => doApprove(btn.closest('.admin-card')))
+      );
+      adminList.querySelectorAll('.btn-disapprove').forEach(btn =>
+        btn.addEventListener('click', () => doDisapprove(btn.closest('.admin-card')))
+      );
+      setFocusedCard(0);
+    } catch {
+      adminList.innerHTML = '<div class="admin-empty">Fehler beim Laden.</div>';
+    }
+  }
+
+  function closeAdmin() {
+    adminOverlay.classList.remove('open');
+    adminOpen = false;
+    textarea.focus();
+  }
+
+  document.getElementById('btn-db-export').addEventListener('click', () => {
+    window.location.href = '/api/db/download';
+  });
+
+  window.addEventListener('keydown', (e) => {
+    resetIdleTimer();
+
+    if (e.ctrlKey && e.shiftKey && e.key === 'S') { e.preventDefault(); doBackup(); return; }
+    if (e.ctrlKey && e.shiftKey && e.key === 'A') { e.preventDefault(); adminOpen ? closeAdmin() : openAdmin(); return; }
+
+    if (adminOpen) {
+      if (e.key === 'Escape')    { e.preventDefault(); closeAdmin(); return; }
+      if (e.key === 'ArrowUp')   { e.preventDefault(); setFocusedCard(focusedCardIdx - 1); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setFocusedCard(focusedCardIdx + 1); return; }
+      if (e.key === 'Enter' || e.key.toLowerCase() === 'a') { e.preventDefault(); doApprove(getFocusedCard()); return; }
+      if (e.key === 'Delete' || e.key.toLowerCase() === 'd') { e.preventDefault(); doDisapprove(getFocusedCard()); return; }
+      return;
+    }
+
+    if (['ArrowUp','ArrowDown','Escape','Enter'].includes(e.key) && !e.ctrlKey) e.preventDefault();
+
+    if (e.key === 'ArrowUp')   navigateMode('up');
+    if (e.key === 'ArrowDown') navigateMode('down');
+    if (e.key === 'Escape')    textarea.focus();
+    if (e.key === 'Enter') {
+      if (e.shiftKey) {
+        const s = textarea.selectionStart, t = textarea.value;
+        textarea.value = t.slice(0,s) + '\n' + t.slice(s);
+        textarea.selectionStart = textarea.selectionEnd = s + 1;
+      } else {
+        submitQuestion();
+      }
+    }
+  }, { capture: true });
+
+  window.addEventListener('load', () => {
+    textarea.focus();
+    resetIdleTimer();
+  });
+  </script>
+</body>
+</html>

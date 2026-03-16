@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Eingabestation – Antwort</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg1: #2a0606; --bg2: #6b0f12;
+      --accent: #ff9aa2; --accent2: #7a2228;
+      --text: #ffeaea; --muted: #f0b7bb;
+      --highlight: #ffcb00; --danger: #ff6b6b;
+    }
+    /* ── Answer-specific: question display + smaller textarea ── */
+    textarea { height: clamp(100px, 18vh, 240px) !important; }
+
+    .qwrap {
+      --q-max-font: 1.5rem; --q-min-font: 0.85rem;
+      position: relative;
+      width: min(100%, 900px);
+      height: clamp(80px, 22vh, 220px);
+      background: rgba(0, 0, 0, .35);
+      border: 1px solid rgba(255, 255, 255, .15);
+      border-radius: 14px;
+      padding: clamp(.6rem, 1.2vh, 1rem) clamp(.9rem, 2vw, 1.3rem);
+      box-shadow: 0 0 24px rgba(0, 0, 0, .45);
+      overflow: hidden;
+    }
+    .qtitle {
+      font-weight: 700; letter-spacing: .03em;
+      color: #ffd0d3; margin: 0 0 .2rem;
+      font-size: clamp(.8rem, 1.1vw, 1rem);
+      text-transform: uppercase;
+    }
+    .qtext {
+      font-size: var(--q-max-font);
+      line-height: 1.45; margin: 0;
+      white-space: pre-wrap; word-break: break-word;
+      overflow-wrap: anywhere; hyphens: auto;
+      will-change: transform;
+    }
+    .qwrap.scrolling::before,
+    .qwrap.scrolling::after {
+      content: ""; position: absolute; left: 0; right: 0;
+      height: 1.4rem; pointer-events: none; z-index: 2;
+    }
+    .qwrap.scrolling::before { top: 0;    background: linear-gradient(to bottom, rgba(0,0,0,.65), transparent); }
+    .qwrap.scrolling::after  { bottom: 0; background: linear-gradient(to top,   rgba(0,0,0,.65), transparent); }
+
+    .index {
+      font-size: clamp(.72rem, 1.1vw, .88rem);
+      opacity: .6; text-align: center;
+      font-weight: 500;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .qwrap.scrolling::before, .qwrap.scrolling::after { display: none; }
+    }
+  </style>
+  <link rel="stylesheet" href="/static/kiosk.css" />
+</head>
+<body>
+  <div class="frame" role="application" aria-label="Eingabestation – Modus Antwort">
+    <header class="header">
+      <div class="title">
+        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
+        </svg>
+        Antwort
+      </div>
+      <div class="mode-dots" aria-label="Modus 3 von 3" title="Idee · Frage · Antwort">
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot active"></span>
+      </div>
+    </header>
+
+    <main>
+      <section class="qwrap" aria-live="polite" aria-atomic="true">
+        <div class="qtitle" id="q-title">Frage …</div>
+        <p class="qtext" id="q-text">…</p>
+      </section>
+
+      <p class="prompt">
+        Such dir eine Frage aus und schreibe eine <span class="blink">Antwort</span>.<br/>
+        Nutze die Tastatur – keine Maus.
+      </p>
+
+      <div class="editor" id="editor">
+        <div class="label">Deine Antwort (Tippe einfach los)</div>
+        <textarea id="answer" spellcheck="false"
+          placeholder="Beispiel: Eine sinnvolle Lösung wäre …"></textarea>
+      </div>
+
+      <div class="index" id="q-index">Frage 0 / 0</div>
+      <div class="status" id="status" aria-live="polite" aria-atomic="true"></div>
+    </main>
+
+    <footer class="footer">
+      <span><kbd>←</kbd> <kbd>→</kbd> vorherige / nächste Frage</span>
+      <span>•</span>
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Modus wechseln</span>
+      <span>•</span>
+      <span><kbd>Enter</kbd> Antwort hinzufügen &nbsp;•&nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> Zeilenumbruch</span>
+    </footer>
+  </div>
+
+  <script src="/static/kiosk.js"></script>
+  <script>
+  let QUESTIONS = [], i = 0, submitting = false;
+
+  const qTitle  = document.getElementById('q-title');
+  const qText   = document.getElementById('q-text');
+  const qIndex  = document.getElementById('q-index');
+  const answer  = document.getElementById('answer');
+  const qwrap   = document.querySelector('.qwrap');
+
+  // --- Auto-Scroll for question display
+  let _scrollRAF = null, _scrollTimeout = null;
+  function stopAutoScroll() {
+    if (_scrollRAF)     { cancelAnimationFrame(_scrollRAF); _scrollRAF = null; }
+    if (_scrollTimeout) { clearTimeout(_scrollTimeout); _scrollTimeout = null; }
+    qText.style.transform = '';
+    qwrap.classList.remove('scrolling');
+  }
+  function fits(box, el) { return el.scrollHeight <= box.clientHeight + 1; }
+  function fitFontToBox(box, el) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const varStr = getComputedStyle(box).getPropertyValue('--q-min-font').trim();
+    const minPx = varStr.endsWith('rem') ? parseFloat(varStr) * rem : (parseFloat(varStr) || 14);
+    const startPx = parseFloat(getComputedStyle(box).getPropertyValue('--q-max-font')) * rem || 24;
+    el.style.fontSize = startPx + 'px';
+    if (fits(box, el)) return;
+    let lo = minPx, hi = startPx, best = lo;
+    for (let n = 0; n < 16; n++) {
+      const mid = (lo + hi) / 2;
+      el.style.fontSize = mid + 'px';
+      if (fits(box, el)) { best = mid; lo = mid + 0.5; } else { hi = mid - 0.5; }
+    }
+    el.style.fontSize = Math.max(best, minPx) + 'px';
+  }
+  function startAutoScroll(box, el) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const overflow = el.scrollHeight - box.clientHeight;
+    if (overflow <= 2) return;
+    box.classList.add('scrolling');
+    let y = 0, dir = 1, last = performance.now();
+    const speed = 22, pause = 900;
+    function step(ts) {
+      const dt = Math.min(48, ts - last); last = ts;
+      y += dir * (speed * dt / 1000);
+      if (y <= 0)        { y = 0;        dir =  1; el.style.transform = `translateY(${-y}px)`; _scrollTimeout = setTimeout(() => { _scrollRAF = requestAnimationFrame(step); }, pause); return; }
+      if (y >= overflow) { y = overflow; dir = -1; el.style.transform = `translateY(${-y}px)`; _scrollTimeout = setTimeout(() => { _scrollRAF = requestAnimationFrame(step); }, pause); return; }
+      el.style.transform = `translateY(${-y}px)`;
+      _scrollRAF = requestAnimationFrame(step);
+    }
+    _scrollRAF = requestAnimationFrame(step);
+  }
+  function fitAndMaybeScroll() {
+    stopAutoScroll();
+    qText.style.transform = ''; qText.style.fontSize = '';
+    requestAnimationFrame(() => {
+      fitFontToBox(qwrap, qText);
+      if (!fits(qwrap, qText)) startAutoScroll(qwrap, qText);
+      else qwrap.classList.remove('scrolling');
+    });
+  }
+
+  async function loadQuestions() {
+    try {
+      const res = await fetch('/api/questions');
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      QUESTIONS = Array.isArray(data) ? data : [];
+    } catch { QUESTIONS = []; }
+  }
+  function showQuestion(idx) {
+    if (!QUESTIONS.length) {
+      qTitle.textContent = 'Keine Fragen gefunden';
+      qText.textContent  = 'Bitte stelle zuerst Fragen im blauen Modus.';
+      qIndex.textContent = 'Frage 0 / 0';
+      fitAndMaybeScroll(); return;
+    }
+    i = (idx + QUESTIONS.length) % QUESTIONS.length;
+    const q = QUESTIONS[i];
+    qTitle.textContent = q.title || `Frage ${q.id ?? i+1}`;
+    qText.textContent  = q.content || q.research_question || '';
+    qIndex.textContent = `Frage ${i+1} / ${QUESTIONS.length}`;
+    fitAndMaybeScroll();
+  }
+  function next() { showQuestion(i + 1); }
+  function prev() { showQuestion(i - 1); }
+
+  const resetIdleTimer = makeIdleTimer(() => {
+    answer.value = '';
+    for (let j = QUESTIONS.length - 1; j > 0; j--) {
+      const k = Math.floor(Math.random() * (j + 1));
+      [QUESTIONS[j], QUESTIONS[k]] = [QUESTIONS[k], QUESTIONS[j]];
+    }
+    showQuestion(0);
+    flash('Session zurückgesetzt', 'info', 1600);
+  });
+
+  async function submitAnswer() {
+    if (submitting) return;
+    const text = (answer.value || '').trim();
+    if (!text) { flash('Bitte eine Antwort eingeben.'); return; }
+    const q = QUESTIONS[i];
+    if (!q) { flash('Keine Frage ausgewählt.', 'err', 1600); return; }
+
+    const payload = {
+      title: mkTitle('Antwort'), content: text, origin: 'kiosk', type: 'answer',
+      research_question: q.content || q.research_question || q.title || ''
+    };
+    submitting = true; answer.disabled = true;
+    flash('<span class="spinner" aria-hidden="true"></span> wird gespeichert …', 'info', 0);
+
+    try {
+      const r = await fetch('/api/add', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+
+      answer.value = '';
+      flashEditor();
+      next();
+      flash('✓ Antwort gespeichert', 'ok', 1400);
+      resetIdleTimer();
+    } catch (e) {
+      console.error(e);
+      flash('⚠️ Konnte Antwort nicht speichern', 'err', 2000);
+    } finally {
+      submitting = false; answer.disabled = false; answer.focus();
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    resetIdleTimer();
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape','Enter'].includes(e.key) && !e.ctrlKey) e.preventDefault();
+
+    if (e.ctrlKey && e.shiftKey && e.key === 'S') { e.preventDefault(); doBackup(); return; }
+
+    if (e.key === 'ArrowLeft')  { stopAutoScroll(); prev(); }
+    if (e.key === 'ArrowRight') { stopAutoScroll(); next(); }
+    if (e.key === 'ArrowUp')    navigateMode('up');
+    if (e.key === 'ArrowDown')  navigateMode('down');
+    if (e.key === 'Escape')     answer.focus();
+    if (e.key === 'Enter') {
+      if (e.shiftKey) {
+        const s = answer.selectionStart, t = answer.value;
+        answer.value = t.slice(0,s) + '\n' + t.slice(s);
+        answer.selectionStart = answer.selectionEnd = s + 1;
+      } else {
+        submitAnswer();
+      }
+    }
+  }, { capture: true });
+
+  answer.addEventListener('focus', stopAutoScroll);
+  window.addEventListener('resize', fitAndMaybeScroll);
+
+  window.addEventListener('load', async () => {
+    answer.focus();
+    await loadQuestions();
+    for (let j = QUESTIONS.length - 1; j > 0; j--) {
+      const k = Math.floor(Math.random() * (j + 1));
+      [QUESTIONS[j], QUESTIONS[k]] = [QUESTIONS[k], QUESTIONS[j]];
+    }
+    showQuestion(0);
+    resetIdleTimer();
+  });
+  </script>
+</body>
+</html>

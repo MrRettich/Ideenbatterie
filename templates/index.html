@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Ideenbatterie – Live-Graph</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; border: 0;
+      width: 100%; height: 100%;
+      background: #000003; overflow: hidden;
+    }
+    #3d-graph {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      background: #000003;
+    }
+    canvas { display: block; }
+  </style>
+  <script src="/static/3d-force-graph.min.js"></script>
+</head>
+
+<body>
+  <div id="3d-graph"></div>
+
+  <script>
+    // ──────────────────────────────────────
+    // Konstanten & Utils
+    // ──────────────────────────────────────
+    const POLL_MS = 2000;
+    const BOUNDS = 200;          // <<< Halbkantenlänge der Bounding-Box (−BOUNDS..+BOUNDS)
+    const PULL_K = 0.12;         // Stärke, mit der "außerhalb" zurückgezogen wird
+
+    function seededRandom(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = Math.imul(31, h) + str.charCodeAt(i) | 0;
+      return (Math.abs(h) % 10000) / 10000;
+    }
+
+    const NODE_COLORS = {
+      idea:     '#31F28C',
+      answer:   '#FF5A5A',
+      question: '#7FDBFF',
+      default:  '#C9CCD1'
+    };
+
+    // ──────────────────────────────────────
+    // Glow sprites (AdditiveBlending canvas radial gradient)
+    // Uses THREE bundled inside 3d-force-graph — no extra downloads needed.
+    // ──────────────────────────────────────
+    // In-Box-Test (true = Node zählt für Kamera/Zoom)
+    function inBounds(n, b = BOUNDS) {
+      const x = n.x, y = n.y, z = n.z;
+      if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return true; // während Warmup
+      return Math.abs(x) <= b && Math.abs(y) <= b && Math.abs(z) <= b;
+    }
+
+    // ──────────────────────────────────────
+    // Graph-Init (controlType als Option)
+    // ──────────────────────────────────────
+    const elem = document.getElementById('3d-graph');
+
+    const Graph = ForceGraph3D({
+      controlType: 'orbit',
+      rendererConfig: { antialias: false, alpha: true }
+    })(elem)
+      .showNavInfo(false)
+      .enableNodeDrag(false)
+      .nodeColor(n => NODE_COLORS[n.type] ?? NODE_COLORS.default)
+      .nodeLabel(n => n.title ?? String(n.id))
+      .nodeRelSize(6)
+      .backgroundColor('#000003')
+      .cooldownTime(2000)
+      .linkCurvature(l => (typeof l.w === 'number' && isFinite(l.w)) ? l.w : 0)
+      .linkCurveRotation(l => l._rot ?? 0)
+      .linkOpacity(0.45)
+      .linkWidth(0)
+      .graphData({ nodes: [], links: [] });
+
+    // Orbit weich
+    const controls = Graph.controls();
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.6;
+    controls.enablePan = false;
+
+    // ──────────────────────────────────────
+    // Physik: Bounding-Box-Force (sanfter Rückzug)
+    // ──────────────────────────────────────
+    function makeBoxForce(bounds = BOUNDS, k = PULL_K){
+      let nodes;
+      function force(){
+        if (!nodes) return;
+        for (const n of nodes){
+          // x
+          if (n.x < -bounds) n.vx += (-bounds - n.x) * k;
+          else if (n.x > bounds) n.vx += (bounds - n.x) * k;
+          // y
+          if (n.y < -bounds) n.vy += (-bounds - n.y) * k;
+          else if (n.y > bounds) n.vy += (bounds - n.y) * k;
+          // z
+          if (n.z < -bounds) n.vz += (-bounds - n.z) * k;
+          else if (n.z > bounds) n.vz += (bounds - n.z) * k;
+        }
+      }
+      force.initialize = _ => { nodes = _; };
+      return force;
+    }
+
+    // etwas weniger Abstoßung + höhere Dämpfung -> weniger Wegdriften
+    Graph.d3Force('charge').strength(-25);
+    Graph.d3VelocityDecay(0.6);
+    Graph.d3Force('box', makeBoxForce(BOUNDS, PULL_K)); // <<< aktivieren
+
+    // ──────────────────────────────────────
+    // Zoom-to-Fit & Zentrum – Box-basiert
+    // ──────────────────────────────────────
+    let lastDiag = 0;
+    let lastFitTs = 0;
+
+    const now = () => (performance?.now?.() ?? Date.now());
+    const bboxCenter = b => ({
+      x: (b.x[0] + b.x[1]) / 2,
+      y: (b.y[0] + b.y[1]) / 2,
+      z: (b.z[0] + b.z[1]) / 2
+    });
+    const bboxDiag = b => {
+      const dx = b.x[1]-b.x[0], dy = b.y[1]-b.y[0], dz = b.z[1]-b.z[0];
+      return Math.sqrt(dx*dx + dy*dy + dz*dz);
+    };
+    const debounce = (fn, wait) => {
+      let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), wait); };
+    };
+
+    function fitAndCenter(ms = 800, padPx = 40, nodeFilter = inBounds){
+      Graph.zoomToFit(ms, padPx, nodeFilter);
+      setTimeout(() => {
+        const bbox = Graph.getGraphBbox(nodeFilter) || Graph.getGraphBbox(); // Fallback
+        if (!bbox) return;
+        const c = bboxCenter(bbox);
+        controls.target.set(c.x, c.y, c.z);
+        controls.update();
+        lastFitTs = now();
+      }, ms + 50);
+    }
+
+    function refitIfNeeded(threshold = 0.20, minIntervalMs = 6000){
+      const bbox = Graph.getGraphBbox(inBounds) || Graph.getGraphBbox();
+      if (!bbox) return;
+      const d = bboxDiag(bbox);
+      if (!lastDiag) { lastDiag = d; fitAndCenter(600, 36, inBounds); return; }
+      const rel = Math.abs(d - lastDiag) / Math.max(1e-6, lastDiag);
+      const enoughTime = (now() - lastFitTs) >= minIntervalMs;
+      if (rel > threshold && enoughTime) {
+        lastDiag = d;
+        fitAndCenter(600, 36, inBounds);
+      }
+    }
+    const refitDebounced = debounce(() => refitIfNeeded(0.20, 6000), 250);
+
+    // ──────────────────────────────────────
+    // Seeds
+    // ──────────────────────────────────────
+    let seeds = [];
+    let seedIdx = 0;
+    function nextSeed() {
+      if (!seeds.length) return 'seed';
+      const s = seeds[seedIdx];
+      seedIdx = (seedIdx + 1) % seeds.length;
+      return s;
+    }
+
+    // ──────────────────────────────────────
+    // Diff-Update
+    // ──────────────────────────────────────
+    function getId(x){ return (x && typeof x === 'object') ? x.id : x; }
+    function linkKey(l){
+      const s = getId(l.source), t = getId(l.target);
+      const k = (l.kind ?? '');
+      return `${s}->${t}#${k}`;
+    }
+    function assignRotation(link){
+      if (link._rot == null) link._rot = seededRandom(nextSeed()) * Math.PI * 2;
+    }
+
+    function applyDiff(newData){
+      const current = Graph.graphData(); // {nodes, links}
+
+      // ---- Nodes
+      const currNodes = current.nodes;
+      const newNodes = newData.nodes ?? [];
+      const currNodeMap = new Map(currNodes.map(n => [n.id, n]));
+      const newNodeMap  = new Map(newNodes.map(n => [n.id, n]));
+
+      for (const n of newNodes){
+        const cn = currNodeMap.get(n.id);
+        if (cn) Object.assign(cn, n);
+        else currNodes.push(n);
+      }
+      for (let i = currNodes.length - 1; i >= 0; i--){
+        const n = currNodes[i];
+        if (!newNodeMap.has(n.id)){
+          for (let j = current.links.length - 1; j >= 0; j--){
+            const l = current.links[j];
+            const sid = getId(l.source), tid = getId(l.target);
+            if (sid === n.id || tid === n.id) current.links.splice(j, 1);
+          }
+          currNodes.splice(i, 1);
+        }
+      }
+
+      // ---- Links
+      const currLinks = current.links;
+      const newLinks  = newData.links ?? [];
+
+      const currLinkMap = new Map(currLinks.map(l => [linkKey(l), l]));
+      const newLinkMap  = new Map(newLinks.map(l => [linkKey(l), l]));
+
+      for (const l of newLinks){
+        const key = linkKey(l);
+        const cl = currLinkMap.get(key);
+        if (cl){
+          Object.assign(cl, l);
+          assignRotation(cl);
+        } else {
+          assignRotation(l);
+          currLinks.push(l);
+        }
+      }
+      for (let i = currLinks.length - 1; i >= 0; i--){
+        const key = linkKey(currLinks[i]);
+        if (!newLinkMap.has(key)) currLinks.splice(i, 1);
+      }
+
+      // Update auslösen
+      Graph.graphData(current);
+
+      // sanftes Refit, aber selten
+      refitDebounced();
+    }
+
+    // ──────────────────────────────────────
+    // Boot + Poll
+    // ──────────────────────────────────────
+    (async function boot(){
+      try {
+        const wr = await fetch('/api/words?limit=2000');
+        const wj = await wr.json();
+        seeds = Array.isArray(wj) ? wj.map(x => x.word || String(x)).filter(Boolean) : [];
+        if (!seeds.length) seeds = ['ideen', 'batterie', 'power', 'plan'];
+      } catch {
+        seeds = ['ideen', 'batterie', 'power', 'plan'];
+      }
+
+      try {
+        const dr = await fetch('/api/data');
+        const data = await dr.json();
+        (data.links ?? []).forEach(l => assignRotation(l));
+        Graph.graphData({ nodes: data.nodes ?? [], links: data.links ?? [] });
+
+        // Erstes Fit nur auf Nodes innerhalb der Box
+        fitAndCenter(800, 40, inBounds);
+      } catch {
+        fitAndCenter(800, 40, inBounds);
+      }
+
+      setInterval(async () => {
+        try {
+          const r = await fetch('/api/data');
+          if (!r.ok) return;
+          const fresh = await r.json();
+          applyDiff(fresh);
+        } catch { /* leise */ }
+      }, POLL_MS);
+    })();
+
+    // Refit bei Resize (debounced)
+    window.addEventListener('resize', debounce(() => fitAndCenter(400, 32, inBounds), 150));
+  </script>
+</body>
+</html>

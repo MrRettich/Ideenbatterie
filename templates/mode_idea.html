@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Eingabestation – Idee</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg1: #0a2b2b; --bg2: #005a5a;
+      --accent: #9bf8b7; --accent2: #2d5c5c;
+      --text: #d1e8e1; --muted: #82b0b0;
+      --highlight: #ffcb00; --danger: #ff6b6b;
+    }
+    .words {
+      display: flex; justify-content: center; flex-wrap: wrap;
+      gap: clamp(.5rem, 1.2vw, 1.2rem);
+      width: min(100%, 900px);
+    }
+    .chip {
+      font-size: clamp(1.1rem, 2.5vw, 2rem);
+      font-weight: 700; letter-spacing: .02em;
+      padding: clamp(.4rem, 1vh, .7rem) clamp(.8rem, 2vw, 1.4rem);
+      border-radius: 18px;
+      background: rgba(155, 248, 183, .15);
+      border: 1px solid rgba(155, 248, 183, .25);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .45);
+      color: var(--accent);
+    }
+  </style>
+  <link rel="stylesheet" href="/static/kiosk.css" />
+</head>
+<body>
+  <div class="frame" role="application" aria-label="Eingabestation – Modus Idee">
+    <header class="header">
+      <div class="title">
+        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15 14c.2-1 .7-1.5 1.5-2.5a7 7 0 1 0-11 0C6.3 12.5 6.8 13 7 14"/>
+          <path d="M9 18h6"/><path d="M10 22h4"/>
+        </svg>
+        Idee
+      </div>
+      <div class="mode-dots" aria-label="Modus 1 von 3" title="Idee · Frage · Antwort">
+        <span class="dot active"></span><span class="dot"></span><span class="dot"></span>
+      </div>
+    </header>
+
+    <main>
+      <section class="words" aria-live="polite" aria-atomic="true">
+        <div class="chip" id="w1">…</div>
+        <div class="chip" id="w2">…</div>
+        <div class="chip" id="w3">…</div>
+      </section>
+      <p class="prompt">
+        Lass dich von den drei Wörtern inspirieren und beschreibe eine <span class="blink">Idee</span> für die Energie der Zukunft.<br/>
+        Nutze die Tastatur – keine Maus.
+      </p>
+      <div class="editor" id="editor">
+        <div class="label">Deine Idee (Tippe einfach los)</div>
+        <textarea id="idea" spellcheck="false"
+          placeholder="Beispiel: Ein Stadtpark voller »Energie-Flora« – Pflanzen mit flexiblen Blättern, die bei Wind wie Piezo-Kacheln Strom ernten …"></textarea>
+      </div>
+      <div class="status" id="status" aria-live="polite" aria-atomic="true"></div>
+    </main>
+
+    <footer class="footer">
+      <span><kbd>←</kbd> <kbd>→</kbd> neue / vorherige Wörter</span>
+      <span>•</span>
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Modus wechseln</span>
+      <span>•</span>
+      <span><kbd>Enter</kbd> Idee hinzufügen &nbsp;•&nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> Zeilenumbruch</span>
+    </footer>
+  </div>
+
+  <script src="/static/kiosk.js"></script>
+  <script>
+  const idea = document.getElementById('idea');
+
+  // ── Word chips ──────────────────────────────────────────────────────────────
+  const WORDS_FALLBACK = [
+    'Solar','Wind','Wasser','Wärme','Rotor','Sensor','Kupfer','Alge','Batterie','Turbine',
+    'Graphen','Perowskit','Piezo','Biogas','Osmose','Magnet','Dynamo','Speicher','Netz','Signal'
+  ];
+  async function fetchWords() {
+    const u = new URL('/api/words', location.origin);
+    u.searchParams.set('limit', '3'); u.searchParams.set('random', '1');
+    const r = await fetch(u, { headers: { 'Accept': 'application/json' } });
+    if (!r.ok) throw new Error('words fetch failed');
+    return (await r.json()).map(x => x.word);
+  }
+  function pick3Local() {
+    const pool = WORDS_FALLBACK.slice(), chosen = [];
+    for (let i = 0; i < 3; i++) { const j = Math.floor(Math.random() * pool.length); chosen.push(pool.splice(j,1)[0]); }
+    return chosen;
+  }
+
+  const wordHistory = []; let idx = -1;
+  function show([a,b,c]) { document.getElementById('w1').textContent=a; document.getElementById('w2').textContent=b; document.getElementById('w3').textContent=c; }
+  function pushAndShow(words) {
+    if (idx < wordHistory.length-1) wordHistory.splice(idx+1);
+    wordHistory.push(words); idx = wordHistory.length-1; show(words);
+  }
+  async function nextCombo() {
+    try { const w = await fetchWords(); if (w.length < 3) throw 0; pushAndShow(w); }
+    catch { pushAndShow(pick3Local()); flash('⚠️ Offline-Wortliste genutzt', 'info', 1200); }
+  }
+  function prevCombo() {
+    if (idx > 0) { idx--; show(wordHistory[idx]); }
+    else flash('Anfang erreicht', 'info', 800);
+  }
+
+  // ── Submit ──────────────────────────────────────────────────────────────────
+  let submitting = false;
+  async function submitIdea() {
+    if (submitting) return;
+    const text = (idea.value || '').trim();
+    if (!text) { flash('Bitte eine Idee eingeben.'); return; }
+    const words = wordHistory[idx] || ['','',''];
+    submitting = true; idea.disabled = true;
+    document.getElementById('status').innerHTML = '<span class="spinner" aria-hidden="true"></span> wird gespeichert …';
+    try {
+      const r = await fetch('/api/add', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ title: mkTitle('Idee'), content: text, origin:'kiosk', tags: words, type:'idea' }) });
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+      idea.value = ''; flashEditor(); await nextCombo();
+      flash('✓ Idee gespeichert', 'ok', 1400); resetIdleTimer();
+    } catch(e) { console.error(e); flash('⚠️ Konnte Idee nicht speichern', 'err', 2000); }
+    finally { submitting = false; idea.disabled = false; idea.focus(); }
+  }
+
+  // ── Idle ────────────────────────────────────────────────────────────────────
+  const resetIdleTimer = makeIdleTimer(() => { idea.value=''; nextCombo(); flash('Session zurückgesetzt','info',1600); });
+
+  // ── Keyboard ────────────────────────────────────────────────────────────────
+  window.addEventListener('keydown', (e) => {
+    resetIdleTimer();
+    const nav = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape','Enter'];
+    if (nav.includes(e.key) && !e.ctrlKey) e.preventDefault();
+    if (e.ctrlKey && e.shiftKey && e.key==='S') { e.preventDefault(); doBackup(); return; }
+    if (e.key==='ArrowLeft')  prevCombo();
+    if (e.key==='ArrowRight') nextCombo();
+    if (e.key==='ArrowUp')    navigateMode('up');
+    if (e.key==='ArrowDown')  navigateMode('down');
+    if (e.key==='Escape')     idea.focus();
+    if (e.key==='Enter') {
+      if (e.shiftKey) { const s=idea.selectionStart,t=idea.value; idea.value=t.slice(0,s)+'\n'+t.slice(s); idea.selectionStart=idea.selectionEnd=s+1; }
+      else submitIdea();
+    }
+  }, { capture: true });
+
+  window.addEventListener('load', async () => { idea.focus(); await nextCombo(); resetIdleTimer(); });
+  </script>
+</body>
+</html>
