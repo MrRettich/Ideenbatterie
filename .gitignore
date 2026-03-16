@@ -11,6 +11,9 @@ build/
 venv/
 env/
 
+# Database (created on first run by ensure_schema())
+sql/db/ideenbatterie.db
+
 # DB backups (timestamped copies created by /api/backup)
 sql/db/ideenbatterie_backup_*.db
 sql/db/db_error/

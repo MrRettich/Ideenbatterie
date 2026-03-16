@@ -167,23 +167,28 @@ done
 echo ""
 ok "Server bereit (http://127.0.0.1:5001)"
 
-# ─── Chrome im Kiosk-Modus starten ─────────────────────────────────────────
+# ─── Graph-Fenster öffnen ──────────────────────────────────────────────────
 echo ""
-info "Öffne Eingabestation im Kiosk-Modus ..."
+info "Öffne Live-Graph ..."
 "$CHROME" \
-  --kiosk \
-  --window-position="$SCREEN_X,$SCREEN_Y" \
+  --new-window \
   --user-data-dir="/tmp/Ideenbatterie_chrome_profile" \
   --no-first-run \
   --disable-features=Translate \
-  --disable-infobars \
-  --disable-pinch \
-  --overscroll-history-navigation=0 \
-  --block-new-web-contents \
-  --disable-context-menus \
+  "http://localhost:5001/" &
+sleep 1
+ok "Graph-Fenster gestartet."
+
+# ─── Kiosk-Fenster öffnen ──────────────────────────────────────────────────
+info "Öffne Eingabestation ..."
+"$CHROME" \
+  --new-window \
+  --user-data-dir="/tmp/Ideenbatterie_chrome_profile" \
+  --no-first-run \
+  --disable-features=Translate \
   "http://localhost:5001/mode/$START_MODE" &
 
-ok "Kiosk gestartet."
+ok "Eingabestation gestartet."
 
 # ─── Zusammenfassung ───────────────────────────────────────────────────────
 echo ""

@@ -218,6 +218,28 @@ tests/
 
 ---
 
+## Origin
+
+Originally built for **[PowerPlan](https://www.tjg-dresden.de)** — an interactive exhibition installation at [tjg theater junge generation](https://www.tjg-dresden.de), Dresden, as part of [Wissenschaftsjahr 2025 – Zukunftsenergie](https://www.wissenschaftsjahr.de).
+
+Visitors typed ideas, questions, and answers at a keyboard kiosk. The submissions were embedded in real time and appeared as nodes in a live 3D semantic graph across multiple screens in the exhibition space.
+
+---
+
+## Credits
+
+| Dependency | Author | License |
+|------------|--------|---------|
+| [3D Force Graph](https://github.com/vasturiano/3d-force-graph) | Vasco Asturiano | MIT |
+| [Three.js](https://github.com/mrdoob/three.js) (bundled via 3D Force Graph) | Mr.doob | MIT |
+| [GTE-multilingual-base](https://huggingface.co/Alibaba-NLP/gte-multilingual-base) | Alibaba NLP | Apache 2.0 |
+| [hnswlib](https://github.com/nmslib/hnswlib) | nmslib | Apache 2.0 |
+| [Flask](https://github.com/pallets/flask) | Pallets | BSD-3-Clause |
+
+`static/3d-force-graph.min.js` is the bundled UMD build of 3D Force Graph (v1.79.0) and is included here for zero-dependency offline use. Full source and license: https://github.com/vasturiano/3d-force-graph
+
+---
+
 ## Notes
 
 **Port 5001** is used instead of 5000 because macOS Monterey and later bind port 5000 for AirPlay Receiver.

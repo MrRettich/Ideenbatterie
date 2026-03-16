@@ -234,22 +234,28 @@ pause & exit /b 1
 :ready
 echo [OK] Server bereit ^(http://127.0.0.1:5001^)
 echo.
-echo [..] Oeffne Eingabestation im Kiosk-Modus ...
+echo [..] Oeffne Live-Graph ...
 
 start "" "%EDGE%" ^
-  --kiosk "http://localhost:5001/mode/%START_MODE%" ^
-  --edge-kiosk-type=fullscreen ^
-  --window-position=%SCREEN_X%,%SCREEN_Y% ^
+  --new-window ^
   --user-data-dir="%TEMP%\Ideenbatterie_edge_profile" ^
   --no-first-run ^
   --disable-features=Translate ^
-  --disable-infobars ^
-  --disable-pinch ^
-  --overscroll-history-navigation=0 ^
-  --block-new-web-contents ^
-  --disable-context-menus
+  "http://localhost:5001/"
 
-echo [OK] Kiosk gestartet.
+timeout /t 1 /nobreak >nul
+echo [OK] Graph-Fenster gestartet.
+echo.
+echo [..] Oeffne Eingabestation ...
+
+start "" "%EDGE%" ^
+  --new-window ^
+  --user-data-dir="%TEMP%\Ideenbatterie_edge_profile" ^
+  --no-first-run ^
+  --disable-features=Translate ^
+  "http://localhost:5001/mode/%START_MODE%"
+
+echo [OK] Eingabestation gestartet.
 echo.
 echo ==========================================
 echo    Alles laeuft!
